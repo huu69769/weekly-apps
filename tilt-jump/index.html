@@ -15,7 +15,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 .panel{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;
  background:#8fc7dd;text-align:center}
 .panel[hidden]{display:none}
-#start{position:fixed;gap:12px}
+#start{gap:12px}
 h1{font-size:30px;line-height:1.3}
 .panel ul{list-style:none;padding:0;text-align:left;display:grid;gap:6px}
 .panel small{font-size:14px}
@@ -38,18 +38,17 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
     <p id="result"></p>
     <button id="again" type="button">もう一回</button>
   </div>
-</div>
-
-<div class="panel" id="start">
-  <h1>傾けてジャンプ（試作）</h1>
-  <ul>
-    <li><b>傾ける</b>：その方向へ歩く。傾けすぎると落ちる</li>
-    <li><b>押したまま傾ける</b>：止まって角度を決める</li>
-    <li><b>離す</b>：その角度に跳ぶ</li>
-    <li><b>黄色い足場</b>：どれだけ傾けても落ちない</li>
-  </ul>
-  <button id="go" type="button">はじめる</button>
-  <small>スマホを横に持ち、両手でハンドルのように傾けます</small>
+  <div class="panel" id="start">
+    <h1>傾けてジャンプ（試作）</h1>
+    <ul>
+      <li><b>傾ける</b>：その方向へ歩く。傾けすぎると落ちる</li>
+      <li><b>押したまま傾ける</b>：止まって角度を決める</li>
+      <li><b>離す</b>：その角度に跳ぶ</li>
+      <li><b>黄色い足場</b>：どれだけ傾けても落ちない</li>
+    </ul>
+    <button id="go" type="button">はじめる</button>
+    <small>スマホを横に持ち、両手でハンドルのように傾けます</small>
+  </div>
 </div>
 
 <script id="core">
@@ -60,15 +59,15 @@ const T = {
   AIM: 1.25,        // スマホの傾き1度につき、跳ぶ角度が何度変わるか
   AIM_MAX: 75,      // 跳ぶ角度の上限（真上が0度）
   DEAD: 3,          // この角度までは水平とみなす
-  WALK1: 4.5,       // 歩く速さ（傾きに比例する分）
-  WALK2: 0.10,      // 歩く速さ（傾けすぎたとき急に速くなる分）
-  WALK_MAX: 210,    // 歩く速さの上限
-  SLIP: 3,          // 小さいほど滑る（止まりにくい）
-  STOP: 8,          // 水平に戻したときの止まりやすさ
+  WALK1: 6,         // 歩く速さ（傾きに比例する分）
+  WALK2: 0.14,      // 歩く速さ（傾けすぎたとき急に速くなる分）
+  WALK_MAX: 270,    // 歩く速さの上限
+  SLIP: 2.2,        // 小さいほど滑る（止まりにくい）
+  STOP: 5,          // 水平に戻したときの止まりやすさ
   BOUNCE: 0.45      // 壁や足場の横に当たったときの跳ね返り
 };
 const W = 700, VH = 360, H = VH*3;               // 幅700、1画面の高さ360、全部で3画面分
-const PW = 22, PH = 26, FOOT = 8;                // FOOT: 中心から足の端まで
+const PW = 22, PH = 26, FOOT = 5;                // FOOT: 中心から足の端まで
 const FLOOR = H-34;
 // 足場：中心x、床からの高さ、幅、種類
 const at = (cx,up,w,kind) => ({x:cx-w/2, y:FLOOR-up, w, h:14, kind});
@@ -77,24 +76,28 @@ const block = (x,up,w,h) => ({x, y:FLOOR-up-h, w, h, kind:'block'});
 const PLATS = [
   {x:0, y:FLOOR, w:W, h:34, kind:'floor'},
   // 1画面目
-  at(205,  82, 62),
-  at(312, 166, 48),
-  at(424, 246, 44),
-  at(322, 330, 42),
-  at(205, 400, 60, 'rest'),
+  at(292,  76, 40),
+  at(395, 138, 32),
+  at(603, 212, 28),
+  at(431, 292, 26),
+  at(336, 344, 44, 'rest'),
   // 2画面目
-  at( 98, 490, 38),
-  at(184, 580, 36),
-  at(300, 640, 36),
-  at(498, 684, 36),
-  at(612, 756, 56, 'rest'),
+  at(238, 409, 26),
+  at( 98, 474, 24),
+  at(257, 545, 22),
+  at(103, 611, 22),
+  at(308, 674, 44, 'rest'),
   // 3画面目
-  at(515, 842, 40),
-  at(420, 888, 38),
-  at(324, 932, 36),
-  at(212, 972, 60, 'goal'),
+  at(151, 750, 22),
+  at(240, 836, 20),
+  at(357, 922, 18),
+  at(473, 973, 40, 'goal'),
   // 障害物（上に乗れるが、横や下に当たると跳ね返る）
-  block(404, 560, 14, 62)
+  block(473, 267, 12, 43),
+  block(142, 517, 48, 23),
+  block(187, 643, 46, 24),
+  block(269, 751, 59, 17),
+  block(291, 959, 36, 21)
 ];
 const clamp = (v,a,b) => v<a?a:v>b?b:v;
 const aimOf = tilt => clamp(tilt*T.AIM, -T.AIM_MAX, T.AIM_MAX);
