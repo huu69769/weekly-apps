@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex">
+<title>傾けてジャンプ（試作）</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#8fc7dd;overscroll-behavior:none}
+body{font:16px/1.7 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#16303c;
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.panel{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;
+ background:#8fc7dd;text-align:center}
+.panel[hidden]{display:none}
+h1{font-size:30px;line-height:1.3}
+.panel ul{list-style:none;padding:0;text-align:left;display:grid;gap:6px}
+.panel small{font-size:14px}
+button{font:inherit;font-weight:700;font-size:19px;min-height:56px;padding:0 40px;border:0;border-radius:12px;
+ background:#16303c;color:#fff}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#note{position:fixed;left:12px;right:12px;top:12px;padding:10px 14px;border-radius:10px;background:#16303c;color:#fff;
+ font-size:15px;text-align:center;pointer-events:none}
+#note[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="note" hidden></div>
+
+<div class="panel" id="start">
+  <h1>傾けてジャンプ（試作）</h1>
+  <ul>
+    <li><b>傾ける</b>：その方向へ歩く。傾けすぎると落ちる</li>
+    <li><b>押したまま傾ける</b>：止まって角度を決める</li>
+    <li><b>離す</b>：その角度に跳ぶ</li>
+    <li><b>黄色い足場</b>：どれだけ傾けても落ちない</li>
+  </ul>
+  <button id="go" type="button">はじめる</button>
+  <small>スマホをまっすぐ縦に持って始めてください</small>
+</div>
+
+<div class="panel" id="clear" hidden>
+  <h1>てっぺんに着いた</h1>
+  <p id="result"></p>
+  <button id="again" type="button">もう一回</button>
+</div>
+
+<script id="core">
+// ===== ルールと物理（画面の幅360・高さ640を基準にした単位） =====
+const T = {
+  G: 1100,          // 重力
+  JUMP: 540,        // ジャンプの強さ（いつも同じ）
+  AIM: 1.25,        // スマホの傾き1度につき、跳ぶ角度が何度変わるか
+  AIM_MAX: 75,      // 跳ぶ角度の上限（真上が0度）
+  DEAD: 3,          // この角度までは水平とみなす
+  WALK1: 4.5,       // 歩く速さ（傾きに比例する分）
+  WALK2: 0.10,      // 歩く速さ（傾けすぎたとき急に速くなる分）
+  WALK_MAX: 210,    // 歩く速さの上限
+  SLIP: 3,          // 小さいほど滑る（止まりにくい）
+  STOP: 8,          // 水平に戻したときの止まりやすさ
+  BOUNCE: 0.45      // 壁や足場の横に当たったときの跳ね返り
+};
+const W = 360, H = 640, PW = 22, PH = 26, FOOT = 8; // FOOT: 中心から足の端まで
+const PLATS = [
+  {x:0,   y:606, w:360, h:34, kind:'floor'},
+  {x:222, y:522, w:100, h:14},
+  {x:44,  y:446, w:96,  h:14},
+  {x:212, y:366, w:86,  h:14, kind:'rest'},
+  {x:34,  y:292, w:84,  h:14},
+  {x:196, y:212, w:78,  h:14},
+  {x:40,  y:132, w:92,  h:14, kind:'goal'}
+];
+const clamp = (v,a,b) => v<a?a:v>b?b:v;
+const aimOf = tilt => clamp(tilt*T.AIM, -T.AIM_MAX, T.AIM_MAX);
+function walkSpeed(tilt){
+  const a = Math.abs(tilt) - T.DEAD;
+  return a<=0 ? 0 : Math.sign(tilt)*Math.min(T.WALK_MAX, T.WALK1*a + T.WALK2*a*a);
+}
+const newPlayer = () => ({x:100, y:606, vx:0, vy:0, on:PLATS[0], charging:false, jumps:0, land:0});
+
+function jump(p, tilt){
+  const r = aimOf(tilt)*Math.PI/180;
+  p.vx = Math.sin(r)*T.JUMP; p.vy = -Math.cos(r)*T.JUMP;
+  p.on = null; p.charging = false; p.jumps++;
+}
+// p.x は中心、p.y は足元
+function step(p, tilt, dt){
+  if(p.on){
+    if(p.charging) p.vx = 0;
+    else{
+      const want = walkSpeed(tilt), k = want===0 ? T.STOP : T.SLIP;
+      p.vx += (want-p.vx)*Math.min(1,k*dt);
+      if(want===0 && Math.abs(p.vx)<1) p.vx = 0;
+    }
+    p.x += p.vx*dt;
+    const q = p.on;
+    if(q.kind==='rest'){                       // 休憩用：端で必ず止まる
+      const l=q.x+PW/2+3, r=q.x+q.w-PW/2-3;
+      if(p.x<l){ p.x=Math.min(l,p.x+200*dt); if(p.vx<0) p.vx=0; }
+      if(p.x>r){ p.x=Math.max(r,p.x-200*dt); if(p.vx>0) p.vx=0; }
+    }else if(p.x+FOOT<q.x || p.x-FOOT>q.x+q.w){ p.on=null; p.vy=0; }
+    if(p.x<PW/2){p.x=PW/2; if(p.vx<0)p.vx=0;}
+    if(p.x>W-PW/2){p.x=W-PW/2; if(p.vx>0)p.vx=0;}
+    return;
+  }
+  // 空中：操作は効かない
+  const ox=p.x, oy=p.y;
+  p.vy += T.G*dt;
+  p.x += p.vx*dt; p.y += p.vy*dt;
+  if(p.x<PW/2){p.x=PW/2; p.vx=Math.abs(p.vx)*T.BOUNCE;}
+  if(p.x>W-PW/2){p.x=W-PW/2; p.vx=-Math.abs(p.vx)*T.BOUNCE;}
+  for(const q of PLATS){
+    const over = p.x+PW/2>q.x && p.x-PW/2<q.x+q.w;
+    if(!over || p.y<=q.y || p.y-PH>=q.y+q.h) continue;
+    if(p.vy>=0 && oy<=q.y+0.01 && p.x+FOOT>=q.x && p.x-FOOT<=q.x+q.w){ // 着地
+      p.y=q.y; p.vy=0; p.vx=0; p.on=q; p.land=1; return;
+    }
+    if(p.vy<0 && oy-PH>=q.y+q.h-0.01){ p.y=q.y+q.h+PH; p.vy=0; continue; } // 頭をぶつけた
+    if(ox<q.x+q.w/2){ p.x=q.x-PW/2; p.vx=-Math.abs(p.vx)*T.BOUNCE; }       // 横から当たった
+    else            { p.x=q.x+q.w+PW/2; p.vx=Math.abs(p.vx)*T.BOUNCE; }
+  }
+}
+// beta・gamma から「画面を左右にどれだけ傾けたか」を出す。
+// 立てて持っても寝かせて持っても同じように効く。右に傾けるとプラス。
+function tiltFrom(beta, gamma){
+  const d=Math.PI/180;
+  return Math.asin(clamp(Math.cos(beta*d)*Math.sin(gamma*d),-1,1))/d;
+}
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id), cv=$('cv'), c=cv.getContext('2d');
+let p=newPlayer(), tilt=0, running=false, sensor=false, keyTilt=0, hist=[], finger=null, squash=0, scale=1, ox=0, oy=0;
+
+// ----- 画面の大きさ -----
+function fit(){
+  const d=Math.min(3,devicePixelRatio||1), w=innerWidth, h=innerHeight;
+  cv.width=Math.round(w*d); cv.height=Math.round(h*d);
+  scale=Math.min(cv.width/W, cv.height/H);
+  ox=(cv.width-W*scale)/2; oy=cv.height-H*scale;
+}
+addEventListener('resize',fit); fit();
+
+// ----- 傾き -----
+function onTilt(e){
+  if(e.beta==null||e.gamma==null) return;
+  sensor=true; $('note').hidden=true;
+  setTilt(tiltFrom(e.beta,e.gamma));
+}
+function setTilt(v){
+  tilt=v; const t=performance.now(); hist.push([t,v]);
+  while(hist.length>2 && t-hist[0][0]>300) hist.shift();
+}
+// 指を離す動きでスマホがぶれるので、離す直前（0.04〜0.11秒前）の傾きを使う
+function steadyTilt(){
+  const t=performance.now(), a=hist.filter(h=>t-h[0]>=40&&t-h[0]<=110);
+  return a.length ? a.reduce((s,h)=>s+h[1],0)/a.length : tilt;
+}
+
+// ----- 指 -----
+cv.addEventListener('pointerdown',e=>{
+  if(!running||finger!==null) return;
+  if(p.on){ finger=e.pointerId; p.charging=true; p.vx=0; }   // 空中で押しても何も起きない
+});
+addEventListener('pointerup',e=>{
+  if(e.pointerId!==finger) return; finger=null;
+  if(running&&p.on&&p.charging) jump(p,steadyTilt());
+});
+addEventListener('pointercancel',e=>{ if(e.pointerId===finger){finger=null; p.charging=false;} });
+addEventListener('contextmenu',e=>e.preventDefault());
+
+// ----- パソコンで確かめる用：←→で傾き、スペースでジャンプ -----
+const keys={};
+addEventListener('keydown',e=>{
+  if(!running||sensor) return;
+  if(e.key.startsWith('Arrow')||e.key===' ') e.preventDefault();
+  keys[e.key]=true;
+  if(e.key===' '&&!e.repeat&&p.on){p.charging=true;p.vx=0;}
+});
+addEventListener('keyup',e=>{
+  keys[e.key]=false;
+  if(running&&!sensor&&e.key===' '&&p.on&&p.charging) jump(p,tilt);
+});
+
+// ----- はじめる -----
+$('go').onclick=async()=>{
+  const D=window.DeviceOrientationEvent;
+  if(D&&D.requestPermission){                       // iPhone は許可が必要
+    try{ if(await D.requestPermission()!=='granted') return say('傾きの使用が許可されませんでした。ページを開き直して「許可」を選んでください'); }
+    catch(_){ return say('傾きを使えませんでした。ブラウザ（SafariかChrome）で開き直してください'); }
+  }
+  addEventListener('deviceorientation',onTilt);
+  // 傾けたときに画面が横向きに回らないようにする（できない機種では無視）
+  try{ await document.documentElement.requestFullscreen({navigationUI:'hide'}); await screen.orientation.lock('portrait'); }catch(_){}
+  $('start').hidden=true; reset();
+  setTimeout(()=>{ if(!sensor) say(matchMedia('(pointer:coarse)').matches
+    ? '傾きが取れません。Xなどのアプリ内で開いている場合は、ChromeかSafariで開き直してください'
+    : 'パソコンでは ←→ で傾き、スペースを押して離すとジャンプ'); },1500);
+};
+$('again').onclick=()=>{ $('clear').hidden=true; reset(); };
+function say(s){ $('note').textContent=s; $('note').hidden=false; }
+function reset(){ p=newPlayer(); finger=null; running=true; }
+
+// ----- 描画 -----
+function box(x,y,w,h,r,f){ c.fillStyle=f; c.beginPath(); c.roundRect(x,y,w,h,r); c.fill(); }
+function draw(){
+  c.setTransform(1,0,0,1,0,0);
+  c.fillStyle='#8fc7dd'; c.fillRect(0,0,cv.width,cv.height);
+  c.fillStyle='#82bad1';                                   // 遊べる範囲の左右の外側
+  if(ox>1){ c.fillRect(0,0,ox,cv.height); c.fillRect(cv.width-ox,0,ox,cv.height); }
+  c.setTransform(scale,0,0,scale,ox,oy);
+  for(const q of PLATS){
+    if(q.kind==='rest'){
+      box(q.x,q.y,q.w,q.h,4,'#f4b92f');
+      box(q.x,q.y-9,4,13,2,'#f4b92f'); box(q.x+q.w-4,q.y-9,4,13,2,'#f4b92f');
+      c.fillStyle='#16303c'; c.font='700 10px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+      c.fillText('休憩',q.x+q.w/2,q.y+q.h/2+.5);
+    }else if(q.kind==='floor') box(q.x,q.y,q.w,q.h,0,'#2d5566');
+    else box(q.x,q.y,q.w,q.h,4,'#2d5566');
+    if(q.kind==='goal'){
+      const fx=q.x+18; box(fx,q.y-44,3,44,1,'#16303c');
+      c.fillStyle='#fff'; c.beginPath(); c.moveTo(fx+3,q.y-43); c.lineTo(fx+27,q.y-35); c.lineTo(fx+3,q.y-27); c.fill();
+    }
+  }
+  // キャラ：押している間は、跳ぶ角度と同じだけ体が傾く
+  const lean = p.on ? (p.charging ? aimOf(tilt) : clamp(tilt*.35,-14,14)) : Math.atan2(p.vx,700)*57.3*.5;
+  const sq = p.charging ? .82 : 1-squash*.25;
+  c.save(); c.translate(p.x,p.y); c.rotate(lean*Math.PI/180); c.scale(1/Math.sqrt(sq),sq);
+  box(-PW/2,-PH,PW,PH,5,'#e4502e');
+  const look=clamp((p.on?tilt:p.vx/8)/6,-4,4);
+  c.fillStyle='#fff'; c.beginPath(); c.arc(-4+look,-17,3.4,0,7); c.arc(5+look,-17,3.4,0,7); c.fill();
+  c.fillStyle='#16303c'; c.beginPath(); c.arc(-4+look*1.3,-17,1.6,0,7); c.arc(5+look*1.3,-17,1.6,0,7); c.fill();
+  c.restore();
+}
+
+// ----- くり返し -----
+let last=0, acc=0; const DT=1/120;
+function frame(t){
+  const d=Math.min(.05,(t-last)/1000||0); last=t;
+  if(!sensor&&running){
+    const dir=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
+    keyTilt+=clamp(dir*40-keyTilt,-60*d,60*d); setTilt(keyTilt);
+  }
+  if(running){
+    acc+=d;
+    while(acc>=DT){
+      step(p,tilt,DT); acc-=DT;
+      if(p.land){p.land=0; squash=1;}
+      if(p.on&&p.on.kind==='goal'){
+        running=false; p.vx=0; $('result').textContent='ジャンプした回数：'+p.jumps+'回'; $('clear').hidden=false; break;
+      }
+    }
+    squash=Math.max(0,squash-d*7);
+  }
+  draw(); requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
