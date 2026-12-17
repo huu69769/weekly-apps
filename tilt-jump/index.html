@@ -10,24 +10,35 @@
 html,body{height:100%;overflow:hidden;background:#8fc7dd;overscroll-behavior:none}
 body{font:16px/1.7 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#16303c;
  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.panel{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;
+#stage{position:fixed;left:0;top:0;transform-origin:0 0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.panel{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;
  background:#8fc7dd;text-align:center}
 .panel[hidden]{display:none}
+#start{position:fixed;gap:12px}
 h1{font-size:30px;line-height:1.3}
 .panel ul{list-style:none;padding:0;text-align:left;display:grid;gap:6px}
 .panel small{font-size:14px}
 button{font:inherit;font-weight:700;font-size:19px;min-height:56px;padding:0 40px;border:0;border-radius:12px;
  background:#16303c;color:#fff}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
-#note{position:fixed;left:12px;right:12px;top:12px;padding:10px 14px;border-radius:10px;background:#16303c;color:#fff;
+#note{position:absolute;left:12px;right:12px;top:12px;padding:10px 14px;border-radius:10px;background:#16303c;color:#fff;
  font-size:15px;text-align:center;pointer-events:none}
 #note[hidden]{display:none}
+@media(orientation:landscape) and (max-height:420px){#start{gap:8px;padding:8px 24px}#start h1{font-size:22px}#start ul{gap:0;font-size:15px}
+ #start button{min-height:48px;font-size:17px}}
 </style>
 </head>
 <body>
-<canvas id="cv"></canvas>
-<div id="note" hidden></div>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="note" hidden></div>
+  <div class="panel" id="clear" hidden>
+    <h1>てっぺんに着いた</h1>
+    <p id="result"></p>
+    <button id="again" type="button">もう一回</button>
+  </div>
+</div>
 
 <div class="panel" id="start">
   <h1>傾けてジャンプ（試作）</h1>
@@ -38,17 +49,11 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
     <li><b>黄色い足場</b>：どれだけ傾けても落ちない</li>
   </ul>
   <button id="go" type="button">はじめる</button>
-  <small>スマホをまっすぐ縦に持って始めてください</small>
-</div>
-
-<div class="panel" id="clear" hidden>
-  <h1>てっぺんに着いた</h1>
-  <p id="result"></p>
-  <button id="again" type="button">もう一回</button>
+  <small>スマホを横に持ち、両手でハンドルのように傾けます</small>
 </div>
 
 <script id="core">
-// ===== ルールと物理（画面の幅360・高さ640を基準にした単位） =====
+// ===== ルールと物理（横700・1画面の高さ360を基準にした単位） =====
 const T = {
   G: 1100,          // 重力
   JUMP: 540,        // ジャンプの強さ（いつも同じ）
@@ -62,15 +67,34 @@ const T = {
   STOP: 8,          // 水平に戻したときの止まりやすさ
   BOUNCE: 0.45      // 壁や足場の横に当たったときの跳ね返り
 };
-const W = 360, H = 640, PW = 22, PH = 26, FOOT = 8; // FOOT: 中心から足の端まで
+const W = 700, VH = 360, H = VH*3;               // 幅700、1画面の高さ360、全部で3画面分
+const PW = 22, PH = 26, FOOT = 8;                // FOOT: 中心から足の端まで
+const FLOOR = H-34;
+// 足場：中心x、床からの高さ、幅、種類
+const at = (cx,up,w,kind) => ({x:cx-w/2, y:FLOOR-up, w, h:14, kind});
+// 障害物：左端x、下端の高さ、幅、縦の長さ
+const block = (x,up,w,h) => ({x, y:FLOOR-up-h, w, h, kind:'block'});
 const PLATS = [
-  {x:0,   y:606, w:360, h:34, kind:'floor'},
-  {x:222, y:522, w:100, h:14},
-  {x:44,  y:446, w:96,  h:14},
-  {x:212, y:366, w:86,  h:14, kind:'rest'},
-  {x:34,  y:292, w:84,  h:14},
-  {x:196, y:212, w:78,  h:14},
-  {x:40,  y:132, w:92,  h:14, kind:'goal'}
+  {x:0, y:FLOOR, w:W, h:34, kind:'floor'},
+  // 1画面目
+  at(205,  82, 62),
+  at(312, 166, 48),
+  at(424, 246, 44),
+  at(322, 330, 42),
+  at(205, 400, 60, 'rest'),
+  // 2画面目
+  at( 98, 490, 38),
+  at(184, 580, 36),
+  at(300, 640, 36),
+  at(498, 684, 36),
+  at(612, 756, 56, 'rest'),
+  // 3画面目
+  at(515, 842, 40),
+  at(420, 888, 38),
+  at(324, 932, 36),
+  at(212, 972, 60, 'goal'),
+  // 障害物（上に乗れるが、横や下に当たると跳ね返る）
+  block(404, 560, 14, 62)
 ];
 const clamp = (v,a,b) => v<a?a:v>b?b:v;
 const aimOf = tilt => clamp(tilt*T.AIM, -T.AIM_MAX, T.AIM_MAX);
@@ -78,7 +102,7 @@ function walkSpeed(tilt){
   const a = Math.abs(tilt) - T.DEAD;
   return a<=0 ? 0 : Math.sign(tilt)*Math.min(T.WALK_MAX, T.WALK1*a + T.WALK2*a*a);
 }
-const newPlayer = () => ({x:100, y:606, vx:0, vy:0, on:PLATS[0], charging:false, jumps:0, land:0});
+const newPlayer = () => ({x:90, y:FLOOR, vx:0, vy:0, on:PLATS[0], charging:false, jumps:0, land:0});
 
 function jump(p, tilt){
   const r = aimOf(tilt)*Math.PI/180;
@@ -123,32 +147,47 @@ function step(p, tilt, dt){
   }
 }
 // beta・gamma から「画面を左右にどれだけ傾けたか」を出す。
+// angle は、スマホを縦に持った状態から画面が何度回っているか（横持ちは90か270）。
 // 立てて持っても寝かせて持っても同じように効く。右に傾けるとプラス。
-function tiltFrom(beta, gamma){
+function tiltFrom(beta, gamma, angle){
   const d=Math.PI/180;
-  return Math.asin(clamp(Math.cos(beta*d)*Math.sin(gamma*d),-1,1))/d;
+  return Math.asin(clamp(Math.cos(beta*d)*Math.sin(gamma*d)*Math.cos(angle*d) + Math.sin(beta*d)*Math.sin(angle*d),-1,1))/d;
 }
 </script>
 
 <script>
 {
 const $=id=>document.getElementById(id), cv=$('cv'), c=cv.getContext('2d');
-let p=newPlayer(), tilt=0, running=false, sensor=false, keyTilt=0, hist=[], finger=null, squash=0, scale=1, ox=0, oy=0;
+let p=newPlayer(), tilt=0, running=false, sensor=false, keyTilt=0, hist=[], finger=null, squash=0, scale=1, ox=0;
 
-// ----- 画面の大きさ -----
+// ----- 画面の大きさと向き -----
+// 画面が縦のままの機種でも遊べるように、そのときは中身のほうを90度回して描く
+let side=90, angle=90, viewH=VH, cam=0;
 function fit(){
-  const d=Math.min(3,devicePixelRatio||1), w=innerWidth, h=innerHeight;
+  const vw=innerWidth, vh=innerHeight, st=$('stage').style;
+  const now=(screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:((window.orientation||0)+360)%360;
+  const turned=vh>vw, w=turned?vh:vw, h=turned?vw:vh;
+  if(!turned&&(now===90||now===270)) side=now;
+  angle=turned?side:now;
+  st.width=w+'px'; st.height=h+'px';
+  st.transform=!turned?'none':side===90?`translateX(${vw}px) rotate(90deg)`:`translateY(${vh}px) rotate(-90deg)`;
+  const d=Math.min(3,devicePixelRatio||1);
   cv.width=Math.round(w*d); cv.height=Math.round(h*d);
-  scale=Math.min(cv.width/W, cv.height/H);
-  ox=(cv.width-W*scale)/2; oy=cv.height-H*scale;
+  scale=Math.min(cv.width/W, cv.height/VH);
+  ox=(cv.width-W*scale)/2; viewH=cv.height/scale;
 }
 addEventListener('resize',fit); fit();
+if(screen.orientation&&screen.orientation.addEventListener) screen.orientation.addEventListener('change',fit);
 
 // ----- 傾き -----
 function onTilt(e){
   if(e.beta==null||e.gamma==null) return;
   sensor=true; $('note').hidden=true;
-  setTilt(tiltFrom(e.beta,e.gamma));
+  if(!p.charging&&innerHeight>innerWidth){            // 画面が縦のまま：どちら側に倒して持っているかを見る
+    const up=-Math.cos(e.beta*Math.PI/180)*Math.sin(e.gamma*Math.PI/180);
+    const s=up>.35?90:up<-.35?270:side; if(s!==side){side=s;fit();}
+  }
+  setTilt(tiltFrom(e.beta,e.gamma,angle));
 }
 function setTilt(v){
   tilt=v; const t=performance.now(); hist.push([t,v]);
@@ -193,8 +232,12 @@ $('go').onclick=async()=>{
     catch(_){ return say('傾きを使えませんでした。ブラウザ（SafariかChrome）で開き直してください'); }
   }
   addEventListener('deviceorientation',onTilt);
-  // 傾けたときに画面が横向きに回らないようにする（できない機種では無視）
-  try{ await document.documentElement.requestFullscreen({navigationUI:'hide'}); await screen.orientation.lock('portrait'); }catch(_){}
+  // 横向きで固定する（できない機種では、fit() が中身を回して合わせる）
+  try{
+    await document.documentElement.requestFullscreen({navigationUI:'hide'});
+    const o=screen.orientation; await o.lock(o.type.startsWith('landscape')?o.type:'landscape-primary');
+  }catch(_){}
+  fit();
   $('start').hidden=true; reset();
   setTimeout(()=>{ if(!sensor) say(matchMedia('(pointer:coarse)').matches
     ? '傾きが取れません。Xなどのアプリ内で開いている場合は、ChromeかSafariで開き直してください'
@@ -202,7 +245,8 @@ $('go').onclick=async()=>{
 };
 $('again').onclick=()=>{ $('clear').hidden=true; reset(); };
 function say(s){ $('note').textContent=s; $('note').hidden=false; }
-function reset(){ p=newPlayer(); finger=null; running=true; }
+function reset(){ p=newPlayer(); finger=null; running=true; cam=camGoal(); }
+function camGoal(){ return clamp(p.y-viewH*.66,Math.min(0,H-viewH),H-viewH); }
 
 // ----- 描画 -----
 function box(x,y,w,h,r,f){ c.fillStyle=f; c.beginPath(); c.roundRect(x,y,w,h,r); c.fill(); }
@@ -211,18 +255,21 @@ function draw(){
   c.fillStyle='#8fc7dd'; c.fillRect(0,0,cv.width,cv.height);
   c.fillStyle='#82bad1';                                   // 遊べる範囲の左右の外側
   if(ox>1){ c.fillRect(0,0,ox,cv.height); c.fillRect(cv.width-ox,0,ox,cv.height); }
-  c.setTransform(scale,0,0,scale,ox,oy);
+  c.setTransform(scale,0,0,scale,ox,-cam*scale);
+  c.fillStyle='rgba(255,255,255,.28)'; c.font='800 120px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
+  for(let i=0;i<3;i++) c.fillText(i+1,W/2,H-VH*i-VH/2);     // 何画面目か
   for(const q of PLATS){
     if(q.kind==='rest'){
       box(q.x,q.y,q.w,q.h,4,'#f4b92f');
       box(q.x,q.y-9,4,13,2,'#f4b92f'); box(q.x+q.w-4,q.y-9,4,13,2,'#f4b92f');
       c.fillStyle='#16303c'; c.font='700 10px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
       c.fillText('休憩',q.x+q.w/2,q.y+q.h/2+.5);
-    }else if(q.kind==='floor') box(q.x,q.y,q.w,q.h,0,'#2d5566');
+    }else if(q.kind==='floor') box(q.x,q.y,q.w,q.h+400,0,'#2d5566');
+    else if(q.kind==='block') box(q.x,q.y,q.w,q.h,3,'#5b7f8e');
     else box(q.x,q.y,q.w,q.h,4,'#2d5566');
     if(q.kind==='goal'){
-      const fx=q.x+18; box(fx,q.y-44,3,44,1,'#16303c');
-      c.fillStyle='#fff'; c.beginPath(); c.moveTo(fx+3,q.y-43); c.lineTo(fx+27,q.y-35); c.lineTo(fx+3,q.y-27); c.fill();
+      const fx=q.x+q.w-14; box(fx,q.y-44,3,44,1,'#16303c');
+      c.fillStyle='#fff'; c.beginPath(); c.moveTo(fx,q.y-43); c.lineTo(fx-24,q.y-35); c.lineTo(fx,q.y-27); c.fill();
     }
   }
   // キャラ：押している間は、跳ぶ角度と同じだけ体が傾く
@@ -255,6 +302,9 @@ function frame(t){
     }
     squash=Math.max(0,squash-d*7);
   }
+  // カメラ：立っているときはゆっくり、落ちているときは速く追いかける
+  cam+=(camGoal()-cam)*Math.min(1,(p.on?5:p.vy>250?12:4)*d);
+  cam=clamp(cam,p.y+20-viewH,p.y-PH-20); cam=clamp(cam,Math.min(0,H-viewH),H-viewH);
   draw(); requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
