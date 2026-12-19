@@ -3,51 +3,87 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="robots" content="noindex">
-<title>傾けてジャンプ（試作）</title>
+<title>傾けてジャンプ（体験版）</title>
+<meta name="description" content="スマホを傾けて歩き、押して離すとジャンプ。ビルの外壁を登って屋上を目指す、落ちると悔しいジャンプゲームの体験版です。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="傾けてジャンプ（体験版）">
+<meta property="og:description" content="スマホを傾けてビルを登る。落ちたら下まで戻ることもある、悔しいジャンプゲーム。">
+<meta property="og:url" content="https://huu69769.github.io/weekly-apps/tilt-jump/">
+<meta name="twitter:card" content="summary">
 <style>
 *{box-sizing:border-box;margin:0}
-html,body{height:100%;overflow:hidden;background:#8fc7dd;overscroll-behavior:none}
+html,body{height:100%;overflow:hidden;background:#3b4f5e;overscroll-behavior:none}
 body{font:16px/1.7 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#16303c;
  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #stage{position:fixed;left:0;top:0;transform-origin:0 0}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.panel{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;
- background:#8fc7dd;text-align:center}
-.panel[hidden]{display:none}
-#start{gap:12px}
-h1{font-size:30px;line-height:1.3}
-.panel ul{list-style:none;padding:0;text-align:left;display:grid;gap:6px}
+.panel{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:20px 24px;
+ background:#f6c48d;text-align:center;overflow:auto}
+.panel[hidden],#hud[hidden],#note[hidden],.hide{display:none!important}
+h1{font-size:28px;line-height:1.25}
+.panel ul{list-style:none;padding:0;text-align:left;display:grid;gap:4px}
 .panel small{font-size:14px}
-button{font:inherit;font-weight:700;font-size:19px;min-height:56px;padding:0 40px;border:0;border-radius:12px;
- background:#16303c;color:#fff}
-button:focus-visible{outline:3px solid #fff;outline-offset:3px}
-#note{position:absolute;left:12px;right:12px;top:12px;padding:10px 14px;border-radius:10px;background:#16303c;color:#fff;
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+button,.btn{font:inherit;font-weight:700;font-size:18px;min-height:52px;padding:0 32px;border:0;border-radius:12px;
+ background:#16303c;color:#fff;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}
+.sub{background:transparent;color:#16303c;box-shadow:inset 0 0 0 2px #16303c}
+.x{background:#000}
+button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.link{color:#16303c;font-size:13px}
+#note{position:absolute;left:12px;right:12px;top:60px;padding:10px 14px;border-radius:10px;background:#16303c;color:#fff;
  font-size:15px;text-align:center;pointer-events:none}
-#note[hidden]{display:none}
-@media(orientation:landscape) and (max-height:420px){#start{gap:8px;padding:8px 24px}#start h1{font-size:22px}#start ul{gap:0;font-size:15px}
- #start button{min-height:48px;font-size:17px}}
+#hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:8px 10px;pointer-events:none}
+#hud .h{background:rgba(22,48,60,.72);color:#fff;border-radius:10px;padding:2px 12px;font-size:14px;line-height:1.6}
+#hud .h b{font-size:20px}
+#pause{pointer-events:auto;width:44px;height:44px;min-height:44px;padding:0;border-radius:10px;background:rgba(22,48,60,.72);font-size:16px}
+@media(max-height:420px){.panel{gap:8px;padding:8px 24px}h1{font-size:22px}.panel ul{font-size:15px}
+ button,.btn{min-height:46px;font-size:16px;padding:0 24px}}
 </style>
 </head>
 <body>
 <div id="stage">
   <canvas id="cv"></canvas>
-  <div id="note" hidden></div>
-  <div class="panel" id="clear" hidden>
-    <h1>てっぺんに着いた</h1>
-    <p id="result"></p>
-    <button id="again" type="button">もう一回</button>
+  <div id="hud" hidden>
+    <div class="h"><b id="hNow">0m</b>　最高 <span id="hBest">0m</span></div>
+    <button id="pause" type="button" aria-label="一時停止">Ⅱ</button>
   </div>
+  <div id="note" hidden></div>
+
+  <div class="panel" id="menu" hidden>
+    <h1>一時停止</h1>
+    <p id="menuStat"></p>
+    <div class="row">
+      <button id="resume" type="button">続ける</button>
+      <a id="shareMid" class="btn x" target="_blank" rel="noopener">Xでシェア</a>
+    </div>
+    <button id="restart" class="sub" type="button">はじめからやり直す</button>
+    <a class="link privacy hide" href="privacy.html" target="_blank" rel="noopener">アクセス解析について</a>
+  </div>
+
+  <div class="panel" id="clear" hidden>
+    <h1>屋上に着いた！</h1>
+    <p id="result"></p>
+    <small>体験版はここまでです。遊んでくれてありがとう。</small>
+    <div class="row">
+      <a id="shareClear" class="btn x" target="_blank" rel="noopener">Xでシェア</a>
+      <button id="again" class="sub" type="button">もう一回</button>
+    </div>
+  </div>
+
   <div class="panel" id="start">
-    <h1>傾けてジャンプ（試作）</h1>
+    <h1>傾けてジャンプ（体験版）</h1>
     <ul>
       <li><b>傾ける</b>：その方向へ歩く。傾けすぎると落ちる</li>
       <li><b>押したまま傾ける</b>：止まって角度を決める</li>
       <li><b>離す</b>：その角度に跳ぶ</li>
-      <li><b>黄色い足場</b>：どれだけ傾けても落ちない</li>
+      <li><b>黄色い柵のベランダ</b>：どれだけ傾けても落ちない</li>
     </ul>
-    <button id="go" type="button">はじめる</button>
-    <small>スマホを横に持ち、両手でハンドルのように傾けます</small>
+    <div class="row">
+      <button id="go" type="button">はじめる</button>
+      <button id="fresh" class="sub hide" type="button">はじめから</button>
+    </div>
+    <small id="startNote">スマホを横に持ち、両手でハンドルのように傾けます</small>
+    <a class="link privacy hide" href="privacy.html" target="_blank" rel="noopener">このゲームはアクセス解析を使っています</a>
   </div>
 </div>
 
@@ -66,38 +102,94 @@ const T = {
   STOP: 5,          // 水平に戻したときの止まりやすさ
   BOUNCE: 0.45      // 壁や足場の横に当たったときの跳ね返り
 };
-const W = 700, VH = 360, H = VH*3;               // 幅700、1画面の高さ360、全部で3画面分
+const W = 700, VH = 360, H = VH*10;              // 幅700、1画面の高さ360、全部で10画面分
 const PW = 22, PH = 26, FOOT = 5;                // FOOT: 中心から足の端まで
 const FLOOR = H-34;
-// 足場：中心x、床からの高さ、幅、種類
+// 足場：中心x、床からの高さ、幅、種類（rest＝休憩用のベランダ、goal＝ゴール）
 const at = (cx,up,w,kind) => ({x:cx-w/2, y:FLOOR-up, w, h:14, kind});
 // 障害物：左端x、下端の高さ、幅、縦の長さ
 const block = (x,up,w,h) => ({x, y:FLOOR-up-h, w, h, kind:'block'});
 const PLATS = [
   {x:0, y:FLOOR, w:W, h:34, kind:'floor'},
   // 1画面目
-  at(292,  76, 40),
-  at(395, 138, 32),
-  at(603, 212, 28),
-  at(431, 292, 26),
-  at(336, 344, 44, 'rest'),
+  at(292,   76, 40),
+  at(395,  138, 32),
+  at(603,  212, 28),
+  at(431,  292, 26),
+  at(336,  344, 44, 'rest'),
   // 2画面目
-  at(238, 409, 26),
-  at( 98, 474, 24),
-  at(257, 545, 22),
-  at(103, 611, 22),
-  at(308, 674, 44, 'rest'),
+  at(238,  409, 26),
+  at( 98,  474, 24),
+  at(257,  545, 22),
+  at(103,  611, 22),
+  at(308,  674, 44, 'rest'),
   // 3画面目
-  at(151, 750, 22),
-  at(240, 836, 20),
-  at(357, 922, 18),
-  at(473, 973, 40, 'goal'),
+  at(151,  750, 22),
+  at(240,  836, 20),
+  at(357,  922, 18),
+  at(473,  973, 44, 'rest'),
+  // 4画面目
+  at(271, 1042, 26),
+  at(419, 1109, 24),
+  at(213, 1171, 24),
+  at( 78, 1253, 22),
+  at(164, 1322, 44, 'rest'),
+  // 5画面目
+  at(115, 1392, 26),
+  at( 47, 1459, 24),
+  at(248, 1518, 24),
+  at( 71, 1603, 22),
+  at(301, 1661, 44, 'rest'),
+  // 6画面目
+  at(257, 1729, 26),
+  at( 96, 1807, 24),
+  at(165, 1885, 24),
+  at(367, 1951, 22),
+  at(232, 2016, 44, 'rest'),
+  // 7画面目
+  at(191, 2086, 26),
+  at(350, 2156, 24),
+  at(273, 2240, 24),
+  at(100, 2308, 22),
+  at(271, 2367, 44, 'rest'),
+  // 8画面目
+  at(318, 2433, 26),
+  at(419, 2497, 24),
+  at(227, 2572, 24),
+  at(410, 2638, 22),
+  at(487, 2707, 44, 'rest'),
+  // 9画面目
+  at(437, 2770, 26),
+  at(342, 2845, 24),
+  at(555, 2912, 24),
+  at(368, 2978, 22),
+  at(454, 3050, 44, 'rest'),
+  // 10画面目
+  at(409, 3120, 26),
+  at(503, 3186, 24),
+  at(431, 3271, 24),
+  at(609, 3326, 22),
+  at(407, 3386, 48, 'goal'),
   // 障害物（上に乗れるが、横や下に当たると跳ね返る）
   block(473, 267, 12, 43),
   block(142, 517, 48, 23),
   block(187, 643, 46, 24),
   block(269, 751, 59, 17),
-  block(291, 959, 36, 21)
+  block(291, 959, 36, 21),
+  block(305, 1154, 12, 34),
+  block(97, 1232, 58, 23),
+  block(73, 1437, 12, 45),
+  block(101, 1579, 46, 21),
+  block(126, 1800, 37, 23),
+  block(246, 1925, 37, 23),
+  block(264, 2149, 60, 19),
+  block(189, 2341, 12, 58),
+  block(348, 2499, 35, 19),
+  block(323, 2676, 54, 19),
+  block(363, 2826, 48, 17),
+  block(507, 2986, 12, 57),
+  block(404, 3193, 54, 16),
+  block(569, 3306, 12, 55)
 ];
 const clamp = (v,a,b) => v<a?a:v>b?b:v;
 const aimOf = tilt => clamp(tilt*T.AIM, -T.AIM_MAX, T.AIM_MAX);
@@ -160,20 +252,55 @@ function tiltFrom(beta, gamma, angle){
 
 <script>
 {
+// ===== 設定 =====
+// Googleアナリティクスの測定ID（G- から始まる）。空のあいだは何も送らない
+const GA_ID = '';
+const URL_ = 'https://huu69769.github.io/weekly-apps/tilt-jump/';
+const NAME = '傾けてジャンプ';
+const M = 0.06;                                   // 1単位＝0.06m（キャラの背丈が約1.6m）
+const KEY = 'tiltjump.v1';                        // 保存の名前
+
 const $=id=>document.getElementById(id), cv=$('cv'), c=cv.getContext('2d');
-let p=newPlayer(), tilt=0, running=false, sensor=false, keyTilt=0, hist=[], finger=null, squash=0, scale=1, ox=0;
+let p=newPlayer(), tilt=0, running=false, paused=false, sensor=false, keyTilt=0, hist=[], finger=null, squash=0, scale=1, ox=0, face=1;
+const GOAL=PLATS.find(q=>q.kind==='goal');
+const upOf=y=>FLOOR-y, meters=y=>Math.max(0,Math.round(upOf(y)*M));
+
+// ----- アクセス解析 -----
+function track(name,params){ try{ if(GA_ID&&window.gtag) gtag('event',name,params||{}); }catch(_){} }
+if(GA_ID){
+  window.dataLayer=window.dataLayer||[]; window.gtag=function(){dataLayer.push(arguments);};
+  gtag('js',new Date()); gtag('config',GA_ID);
+  const s=document.createElement('script'); s.async=true; s.src='https://www.googletagmanager.com/gtag/js?id='+GA_ID; document.head.appendChild(s);
+  document.querySelectorAll('.privacy').forEach(a=>a.classList.remove('hide'));
+}
+
+// ----- 保存（このスマホの中だけ） -----
+// st: 今の記録。pid＝立っている足場の番号、x＝立っている位置
+let st={pid:0,x:90,best:0,jumps:0,falls:0,bigFall:0,ms:0,screen:1};
+function loadSave(){ try{ return JSON.parse(localStorage.getItem(KEY)||'null'); }catch(_){ return null; } }
+function writeSave(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(_){} }
+const saved=loadSave();
+if(saved&&saved.pid>0&&PLATS[saved.pid]&&PLATS[saved.pid].kind!=='goal'){
+  $('go').textContent='続きから（'+meters(PLATS[saved.pid].y)+'m）'; $('fresh').classList.remove('hide');
+}else if(saved) st.best=saved.best||0;
+
+// ----- 画像（images/ にあれば使い、なければ絵を描く） -----
+const IMG={};
+for(const n of ['hero_stand','hero_aim','hero_jump','hero_land','ledge','balcony','sign','pipe','wall','sky']){
+  const i=new Image(); i.onload=()=>{IMG[n]=i;}; i.src='images/'+n+'.png';
+}
 
 // ----- 画面の大きさと向き -----
 // 画面が縦のままの機種でも遊べるように、そのときは中身のほうを90度回して描く
-let side=90, angle=90, viewH=VH, cam=0;
+let side=90, angle=90, viewH=VH, cam=FLOOR-VH*.66;
 function fit(){
-  const vw=innerWidth, vh=innerHeight, st=$('stage').style;
+  const vw=innerWidth, vh=innerHeight, s=$('stage').style;
   const now=(screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:((window.orientation||0)+360)%360;
   const turned=vh>vw, w=turned?vh:vw, h=turned?vw:vh;
   if(!turned&&(now===90||now===270)) side=now;
   angle=turned?side:now;
-  st.width=w+'px'; st.height=h+'px';
-  st.transform=!turned?'none':side===90?`translateX(${vw}px) rotate(90deg)`:`translateY(${vh}px) rotate(-90deg)`;
+  s.width=w+'px'; s.height=h+'px';
+  s.transform=!turned?'none':side===90?`translateX(${vw}px) rotate(90deg)`:`translateY(${vh}px) rotate(-90deg)`;
   const d=Math.min(3,devicePixelRatio||1);
   cv.width=Math.round(w*d); cv.height=Math.round(h*d);
   scale=Math.min(cv.width/W, cv.height/VH);
@@ -203,13 +330,14 @@ function steadyTilt(){
 }
 
 // ----- 指 -----
+const playing=()=>running&&!paused;
 cv.addEventListener('pointerdown',e=>{
-  if(!running||finger!==null) return;
+  if(!playing()||finger!==null) return;
   if(p.on){ finger=e.pointerId; p.charging=true; p.vx=0; }   // 空中で押しても何も起きない
 });
 addEventListener('pointerup',e=>{
   if(e.pointerId!==finger) return; finger=null;
-  if(running&&p.on&&p.charging) jump(p,steadyTilt());
+  if(playing()&&p.on&&p.charging) jump(p,steadyTilt());
 });
 addEventListener('pointercancel',e=>{ if(e.pointerId===finger){finger=null; p.charging=false;} });
 addEventListener('contextmenu',e=>e.preventDefault());
@@ -217,18 +345,18 @@ addEventListener('contextmenu',e=>e.preventDefault());
 // ----- パソコンで確かめる用：←→で傾き、スペースでジャンプ -----
 const keys={};
 addEventListener('keydown',e=>{
-  if(!running||sensor) return;
+  if(!playing()||sensor) return;
   if(e.key.startsWith('Arrow')||e.key===' ') e.preventDefault();
   keys[e.key]=true;
   if(e.key===' '&&!e.repeat&&p.on){p.charging=true;p.vx=0;}
 });
 addEventListener('keyup',e=>{
   keys[e.key]=false;
-  if(running&&!sensor&&e.key===' '&&p.on&&p.charging) jump(p,tilt);
+  if(playing()&&!sensor&&e.key===' '&&p.on&&p.charging) jump(p,tilt);
 });
 
-// ----- はじめる -----
-$('go').onclick=async()=>{
+// ----- はじめる・続きから -----
+async function begin(resume){
   const D=window.DeviceOrientationEvent;
   if(D&&D.requestPermission){                       // iPhone は許可が必要
     try{ if(await D.requestPermission()!=='granted') return say('傾きの使用が許可されませんでした。ページを開き直して「許可」を選んでください'); }
@@ -241,69 +369,168 @@ $('go').onclick=async()=>{
     const o=screen.orientation; await o.lock(o.type.startsWith('landscape')?o.type:'landscape-primary');
   }catch(_){}
   fit();
-  $('start').hidden=true; reset();
+  $('start').hidden=true; $('hud').hidden=false;
+  if(resume) restore(saved); else reset();
+  track('game_start',{resume:resume?1:0});
   setTimeout(()=>{ if(!sensor) say(matchMedia('(pointer:coarse)').matches
     ? '傾きが取れません。Xなどのアプリ内で開いている場合は、ChromeかSafariで開き直してください'
     : 'パソコンでは ←→ で傾き、スペースを押して離すとジャンプ'); },1500);
-};
-$('again').onclick=()=>{ $('clear').hidden=true; reset(); };
+}
+$('go').onclick=()=>begin(!$('fresh').classList.contains('hide'));
+$('fresh').onclick=()=>begin(false);
+$('again').onclick=()=>{ $('clear').hidden=true; $('hud').hidden=false; reset(); track('game_start',{resume:0,again:1}); };
 function say(s){ $('note').textContent=s; $('note').hidden=false; }
-function reset(){ p=newPlayer(); finger=null; running=true; cam=camGoal(); }
+function reset(){
+  const best=Math.max(st.best||0,(saved&&saved.best)||0);
+  st={pid:0,x:90,best,jumps:0,falls:0,bigFall:0,ms:0,screen:1};
+  p=newPlayer(); lastY=FLOOR; finger=null; running=true; paused=false; cam=camGoal(); writeSave();
+}
+function restore(s){
+  st=Object.assign(st,s); const q=PLATS[s.pid];
+  p=newPlayer(); p.on=q; p.y=q.y; lastY=q.y; p.x=clamp(s.x,q.x+2,q.x+q.w-2); p.jumps=s.jumps||0;
+  finger=null; running=true; paused=false; cam=camGoal();
+}
 function camGoal(){ return clamp(p.y-viewH*.66,Math.min(0,H-viewH),H-viewH); }
+
+// ----- 一時停止メニュー -----
+let sure=false;
+$('pause').addEventListener('pointerdown',e=>e.stopPropagation());
+$('pause').onclick=()=>{
+  if(!running) return; paused=true; p.charging=false; finger=null; sure=false; $('restart').textContent='はじめからやり直す';
+  $('menuStat').textContent=`今 ${meters(p.y)}m　最高 ${st.best}m　落ちた回数 ${st.falls}回`;
+  $('shareMid').href=shareUrl(`${NAME}の体験版、${st.best}mまで登った。落ちた回数は${st.falls}回`);
+  $('menu').hidden=false; writeSave();
+};
+$('resume').onclick=()=>{ $('menu').hidden=true; paused=false; };
+$('restart').onclick=()=>{
+  if(!sure){ sure=true; $('restart').textContent='本当にやり直す？（もう一度押す）'; return; }
+  $('menu').hidden=true; reset();
+};
+function shareUrl(text){ return 'https://twitter.com/intent/tweet?text='+encodeURIComponent(text+'\n#'+NAME)+'&url='+encodeURIComponent(URL_); }
+for(const id of ['shareMid','shareClear']) $(id).addEventListener('click',()=>track('share_click',{where:id==='shareMid'?'menu':'clear',best_m:st.best}));
+
+// ----- 着地したとき：記録・保存・計測 -----
+let lastY=FLOOR;
+function landed(){
+  const q=p.on, drop=(q.y-lastY)*M;              // プラスなら下に落ちた
+  if(drop>3){ st.falls++; st.bigFall=Math.max(st.bigFall,Math.round(drop)); track('fall',{from_m:Math.round(upOf(lastY)*M),to_m:meters(q.y)}); }
+  lastY=q.y; st.pid=PLATS.indexOf(q); st.x=Math.round(p.x); st.jumps=p.jumps;
+  st.best=Math.max(st.best,meters(q.y));
+  const sc=Math.min(10,Math.floor(upOf(q.y)/VH)+1);
+  if(sc>st.screen){ st.screen=sc; track('reach_screen',{screen:sc}); }
+  if(q.kind==='goal'){
+    running=false; p.vx=0; $('hud').hidden=true;
+    const min=Math.max(1,Math.round(st.ms/60000));
+    $('result').textContent=`ジャンプ ${p.jumps}回　落ちた回数 ${st.falls}回　一番大きく落ちたのは ${st.bigFall}m　かかった時間 約${min}分`;
+    $('shareClear').href=shareUrl(`${NAME}の体験版、屋上まで登り切った！ジャンプ${p.jumps}回、落ちた回数${st.falls}回、約${min}分`);
+    $('clear').hidden=false;
+    track('game_clear',{jumps:p.jumps,falls:st.falls,minutes:min});
+    st={pid:0,x:90,best:st.best,jumps:0,falls:0,bigFall:0,ms:0,screen:1};   // 次は最初から
+  }
+  writeSave();
+}
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&running) writeSave(); });
 
 // ----- 描画 -----
 function box(x,y,w,h,r,f){ c.fillStyle=f; c.beginPath(); c.roundRect(x,y,w,h,r); c.fill(); }
-function draw(){
-  c.setTransform(1,0,0,1,0,0);
-  c.fillStyle='#8fc7dd'; c.fillRect(0,0,cv.width,cv.height);
-  c.fillStyle='#82bad1';                                   // 遊べる範囲の左右の外側
-  if(ox>1){ c.fillRect(0,0,ox,cv.height); c.fillRect(cv.width-ox,0,ox,cv.height); }
-  c.setTransform(scale,0,0,scale,ox,-cam*scale);
-  c.fillStyle='rgba(255,255,255,.28)'; c.font='800 120px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-  for(let i=0;i<3;i++) c.fillText(i+1,W/2,H-VH*i-VH/2);     // 何画面目か
-  for(const q of PLATS){
-    if(q.kind==='rest'){
-      box(q.x,q.y,q.w,q.h,4,'#f4b92f');
-      box(q.x,q.y-9,4,13,2,'#f4b92f'); box(q.x+q.w-4,q.y-9,4,13,2,'#f4b92f');
-      c.fillStyle='#16303c'; c.font='700 10px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle';
-      c.fillText('休憩',q.x+q.w/2,q.y+q.h/2+.5);
-    }else if(q.kind==='floor') box(q.x,q.y,q.w,q.h+400,0,'#2d5566');
-    else if(q.kind==='block') box(q.x,q.y,q.w,q.h,3,'#5b7f8e');
-    else box(q.x,q.y,q.w,q.h,4,'#2d5566');
-    if(q.kind==='goal'){
-      const fx=q.x+q.w-14; box(fx,q.y-44,3,44,1,'#16303c');
-      c.fillStyle='#fff'; c.beginPath(); c.moveTo(fx,q.y-43); c.lineTo(fx-24,q.y-35); c.lineTo(fx,q.y-27); c.fill();
+// 横長の画像を、両端をつぶさずに好きな幅で描く
+function slice3(img,x,y,w,h){
+  const e=Math.min(img.width/4,img.height), ew=Math.min(w/2,h*e/img.height);
+  c.drawImage(img,0,0,e,img.height,x,y,ew,h);
+  c.drawImage(img,e,0,img.width-2*e,img.height,x+ew,y,w-2*ew,h);
+  c.drawImage(img,img.width-e,0,e,img.height,x+w-ew,y,ew,h);
+}
+const ROOF=GOAL.y-90;                                  // ここより上は空
+const lit=(i,j)=>((i*73856093^j*19349663)>>>0)%9===0;  // 明かりのついた窓
+function drawBack(top,bot){
+  // 空（屋上より上）
+  if(top<ROOF){
+    if(IMG.sky) c.drawImage(IMG.sky,0,ROOF-VH,W,VH);
+    else{ const g=c.createLinearGradient(0,ROOF-VH,0,ROOF); g.addColorStop(0,'#5a7ea3'); g.addColorStop(1,'#f3a66a'); c.fillStyle=g; c.fillRect(0,Math.min(top,ROOF-VH)-10,W,ROOF-Math.min(top,ROOF-VH)+10); }
+  }
+  // ビルの外壁
+  const y0=Math.max(top,ROOF);
+  if(IMG.wall){ for(let y=Math.floor((y0-ROOF)/VH)*VH+ROOF; y<bot; y+=VH) c.drawImage(IMG.wall,0,y,W,VH); }
+  else{
+    c.fillStyle='#5d7385'; c.fillRect(0,y0,W,bot-y0);
+    for(let j=Math.floor((y0-ROOF)/90); ROOF+j*90<bot; j++) for(let i=0;i<10;i++){
+      const x=i*70+18, y=ROOF+j*90+22; if(y>FLOOR-40) continue;
+      c.fillStyle=lit(i,j)?'#f2c56b':'#4b5f70'; c.fillRect(x,y,34,46);
+      c.fillStyle='#6f8597'; c.fillRect(x-3,y+46,40,4);
     }
   }
-  // キャラ：押している間は、跳ぶ角度と同じだけ体が傾く
+  // 屋上のふち（ここには乗れないので、薄く描く）
+  if(top<ROOF+10){ c.fillStyle='#4b5f70'; c.fillRect(0,ROOF,W,8); }
+  // 高さの目盛り（50mごと）
+  c.fillStyle='rgba(255,255,255,.45)'; c.font='700 14px system-ui,sans-serif'; c.textAlign='left'; c.textBaseline='bottom';
+  for(let m=50; m*1/M<upOf(ROOF); m+=50){ const y=FLOOR-m/M; if(y<top-20||y>bot+20) continue; c.fillRect(0,y,16,2); c.fillText(m+'m',4,y-2); }
+}
+function drawPlat(q){
+  if(q.kind==='floor'){ c.fillStyle='#3c4650'; c.fillRect(-400,q.y,W+800,400); c.fillStyle='#8c959c'; c.fillRect(-400,q.y,W+800,6); return; }
+  if(q.kind==='block'){
+    if(q.h>q.w){ if(IMG.pipe) c.drawImage(IMG.pipe,q.x,q.y,q.w,q.h); else{ box(q.x,q.y,q.w,q.h,3,'#8a6f5a'); for(let y=q.y+10;y<q.y+q.h-4;y+=16) box(q.x-2,y,q.w+4,4,1,'#6e5747'); } }
+    else{ if(IMG.sign) c.drawImage(IMG.sign,q.x,q.y,q.w,q.h); else{ box(q.x,q.y,q.w,q.h,3,'#d8573f'); box(q.x+4,q.y+q.h/2-2,q.w-8,4,1,'#fbe3d2'); } }
+    return;
+  }
+  c.fillStyle='rgba(0,0,0,.18)'; c.fillRect(q.x+3,q.y+q.h,q.w-3,6);          // 壁に落ちる影
+  if(q.kind==='rest'){
+    if(IMG.balcony) slice3(IMG.balcony,q.x,q.y-18,q.w,q.h+18);
+    else{
+      box(q.x,q.y,q.w,q.h,2,'#c9d3d8'); c.fillStyle='#9fb0b9'; c.fillRect(q.x,q.y+q.h-5,q.w,5);
+      c.fillStyle='#f4b92f'; c.fillRect(q.x,q.y-16,q.w,3);
+      for(let x=q.x; x<=q.x+q.w-3; x+=(q.w-3)/4) c.fillRect(x,q.y-16,3,16);
+    }
+  }else{
+    if(IMG.ledge) slice3(IMG.ledge,q.x,q.y,q.w,q.h);
+    else{ box(q.x,q.y,q.w,q.h,2,'#c9d3d8'); c.fillStyle='#9fb0b9'; c.fillRect(q.x,q.y+q.h-5,q.w,5); }
+  }
+  if(q.kind==='goal'){
+    const fx=q.x+q.w-10; box(fx,q.y-50,3,50,1,'#16303c');
+    c.fillStyle='#e4502e'; c.beginPath(); c.moveTo(fx,q.y-49); c.lineTo(fx-26,q.y-41); c.lineTo(fx,q.y-33); c.fill();
+  }
+}
+function drawHero(){
+  // 押している間は、跳ぶ角度と同じだけ体が傾く
   const lean = p.on ? (p.charging ? aimOf(tilt) : clamp(tilt*.35,-14,14)) : Math.atan2(p.vx,700)*57.3*.5;
-  const sq = p.charging ? .82 : 1-squash*.25;
-  c.save(); c.translate(p.x,p.y); c.rotate(lean*Math.PI/180); c.scale(1/Math.sqrt(sq),sq);
+  if(Math.abs(p.vx)>5) face=Math.sign(p.vx); else if(p.on&&!p.charging&&Math.abs(tilt)>T.DEAD) face=Math.sign(tilt);
+  const pose = !p.on ? 'hero_jump' : p.charging ? 'hero_aim' : squash>.3 ? 'hero_land' : 'hero_stand';
+  c.save(); c.translate(p.x,p.y); c.rotate(lean*Math.PI/180);
+  if(IMG[pose]){ c.scale(face,1); c.drawImage(IMG[pose],-23,-46,46,46); c.restore(); return; }
+  const sq = p.charging ? .82 : 1-squash*.25; c.scale(1/Math.sqrt(sq),sq);
   box(-PW/2,-PH,PW,PH,5,'#e4502e');
+  box(-PW/2-1,-PH-5,PW+2,9,4,'#f4b92f');                   // ヘルメット
   const look=clamp((p.on?tilt:p.vx/8)/6,-4,4);
-  c.fillStyle='#fff'; c.beginPath(); c.arc(-4+look,-17,3.4,0,7); c.arc(5+look,-17,3.4,0,7); c.fill();
-  c.fillStyle='#16303c'; c.beginPath(); c.arc(-4+look*1.3,-17,1.6,0,7); c.arc(5+look*1.3,-17,1.6,0,7); c.fill();
+  c.fillStyle='#fff'; c.beginPath(); c.arc(-4+look,-15,3.4,0,7); c.arc(5+look,-15,3.4,0,7); c.fill();
+  c.fillStyle='#16303c'; c.beginPath(); c.arc(-4+look*1.3,-15,1.6,0,7); c.arc(5+look*1.3,-15,1.6,0,7); c.fill();
   c.restore();
+}
+function draw(){
+  c.setTransform(1,0,0,1,0,0);
+  c.fillStyle='#3b4f5e'; c.fillRect(0,0,cv.width,cv.height);       // 遊べる範囲の左右の外側
+  c.setTransform(scale,0,0,scale,ox,-cam*scale);
+  c.save(); c.beginPath(); c.rect(0,cam-50,W,viewH+100); c.clip();
+  drawBack(cam,cam+viewH);
+  for(const q of PLATS) if(q.y+q.h>cam-60&&q.y<cam+viewH+60) drawPlat(q);
+  drawHero(); c.restore();
 }
 
 // ----- くり返し -----
-let last=0, acc=0; const DT=1/120;
+let last=0, acc=0, shown=''; const DT=1/120;
 function frame(t){
   const d=Math.min(.05,(t-last)/1000||0); last=t;
-  if(!sensor&&running){
+  if(!sensor&&playing()){
     const dir=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
     keyTilt+=clamp(dir*40-keyTilt,-60*d,60*d); setTilt(keyTilt);
   }
-  if(running){
-    acc+=d;
+  if(playing()){
+    acc+=d; st.ms+=d*1000;
     while(acc>=DT){
       step(p,tilt,DT); acc-=DT;
-      if(p.land){p.land=0; squash=1;}
-      if(p.on&&p.on.kind==='goal'){
-        running=false; p.vx=0; $('result').textContent='ジャンプした回数：'+p.jumps+'回'; $('clear').hidden=false; break;
-      }
+      if(p.land){ p.land=0; squash=1; landed(); if(!running) break; }
     }
     squash=Math.max(0,squash-d*7);
+    const s=meters(p.y)+'m|'+st.best+'m';
+    if(s!==shown){ shown=s; $('hNow').textContent=meters(p.y)+'m'; $('hBest').textContent=st.best+'m'; }
   }
   // カメラ：立っているときはゆっくり、落ちているときは速く追いかける
   cam+=(camGoal()-cam)*Math.min(1,(p.on?5:p.vy>250?12:4)*d);
