@@ -35,6 +35,10 @@ button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3p
 #hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:8px 10px;pointer-events:none}
 #hud .h{background:rgba(22,48,60,.72);color:#fff;border-radius:10px;padding:2px 12px;font-size:14px;line-height:1.6}
 #hud .h b{font-size:20px}
+#hud .tm{font-variant-numeric:tabular-nums;font-weight:700}
+.time{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;margin:0;line-height:1.3}
+.time small{display:block;font-size:14px;font-weight:700}
+.new{color:#c4361b}
 #pause{pointer-events:auto;width:44px;height:44px;min-height:44px;padding:0;border-radius:10px;background:rgba(22,48,60,.72);font-size:16px}
 @media(max-height:420px){.panel{gap:8px;padding:8px 24px}h1{font-size:22px}.panel ul{font-size:15px}
  button,.btn{min-height:46px;font-size:16px;padding:0 24px}}
@@ -44,7 +48,7 @@ button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3p
 <div id="stage">
   <canvas id="cv"></canvas>
   <div id="hud" hidden>
-    <div class="h"><b id="hNow">0m</b>　最高 <span id="hBest">0m</span></div>
+    <div class="h"><b id="hNow">0m</b>　最高 <span id="hBest">0m</span>　<span class="tm" id="hTime">0:00.0</span></div>
     <button id="pause" type="button" aria-label="一時停止">Ⅱ</button>
   </div>
   <div id="note" hidden></div>
@@ -62,6 +66,8 @@ button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3p
 
   <div class="panel" id="clear" hidden>
     <h1>屋上に着いた！</h1>
+    <p class="time"><small>クリアタイム</small><span id="cTime"></span></p>
+    <p id="cBest"></p>
     <p id="result"></p>
     <small>体験版はここまでです。遊んでくれてありがとう。</small>
     <div class="row">
@@ -276,13 +282,17 @@ if(GA_ID){
 
 // ----- 保存（このスマホの中だけ） -----
 // st: 今の記録。pid＝立っている足場の番号、x＝立っている位置
-let st={pid:0,x:90,best:0,jumps:0,falls:0,bigFall:0,ms:0,screen:1};
+let st={pid:0,x:90,best:0,jumps:0,falls:0,bigFall:0,ms:0,screen:1,bestMs:0};
+// タイムの表示：12:34.5（1時間をこえたら 1:02:34.5）
+function fmt(ms){ const t=Math.floor(ms/100), d=t%10, sec=Math.floor(t/10), s2=sec%60, m=Math.floor(sec/60)%60, h=Math.floor(sec/3600);
+  return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s2).padStart(2,'0')+'.'+d; }
+function fmtJa(ms){ const sec=Math.floor(ms/1000), h=Math.floor(sec/3600), m=Math.floor(sec/60)%60, s2=sec%60; return (h?h+'時間':'')+(h||m?m+'分':'')+s2+'秒'; }
 function loadSave(){ try{ return JSON.parse(localStorage.getItem(KEY)||'null'); }catch(_){ return null; } }
 function writeSave(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(_){} }
 const saved=loadSave();
 if(saved&&saved.pid>0&&PLATS[saved.pid]&&PLATS[saved.pid].kind!=='goal'){
   $('go').textContent='続きから（'+meters(PLATS[saved.pid].y)+'m）'; $('fresh').classList.remove('hide');
-}else if(saved) st.best=saved.best||0;
+}else if(saved){ st.best=saved.best||0; st.bestMs=saved.bestMs||0; }
 
 // ----- 画像（images/ にあれば使い、なければ絵を描く） -----
 const IMG={};
@@ -381,8 +391,8 @@ $('fresh').onclick=()=>begin(false);
 $('again').onclick=()=>{ $('clear').hidden=true; $('hud').hidden=false; reset(); track('game_start',{resume:0,again:1}); };
 function say(s){ $('note').textContent=s; $('note').hidden=false; }
 function reset(){
-  const best=Math.max(st.best||0,(saved&&saved.best)||0);
-  st={pid:0,x:90,best,jumps:0,falls:0,bigFall:0,ms:0,screen:1};
+  const best=Math.max(st.best||0,(saved&&saved.best)||0), bestMs=st.bestMs||(saved&&saved.bestMs)||0;
+  st={pid:0,x:90,best,jumps:0,falls:0,bigFall:0,ms:0,screen:1,bestMs};
   p=newPlayer(); lastY=FLOOR; finger=null; running=true; paused=false; cam=camGoal(); writeSave();
 }
 function restore(s){
@@ -397,8 +407,8 @@ let sure=false;
 $('pause').addEventListener('pointerdown',e=>e.stopPropagation());
 $('pause').onclick=()=>{
   if(!running) return; paused=true; p.charging=false; finger=null; sure=false; $('restart').textContent='はじめからやり直す';
-  $('menuStat').textContent=`今 ${meters(p.y)}m　最高 ${st.best}m　落ちた回数 ${st.falls}回`;
-  $('shareMid').href=shareUrl(`${NAME}の体験版、${st.best}mまで登った。落ちた回数は${st.falls}回`);
+  $('menuStat').textContent=`タイム ${fmt(st.ms)}　今 ${meters(p.y)}m　最高 ${st.best}m　落ちた回数 ${st.falls}回`;
+  $('shareMid').href=shareUrl(`${NAME}の体験版、${fmtJa(st.ms)}で${st.best}mまで登った。落ちた回数は${st.falls}回`);
   $('menu').hidden=false; writeSave();
 };
 $('resume').onclick=()=>{ $('menu').hidden=true; paused=false; };
@@ -420,12 +430,15 @@ function landed(){
   if(sc>st.screen){ st.screen=sc; track('reach_screen',{screen:sc}); }
   if(q.kind==='goal'){
     running=false; p.vx=0; $('hud').hidden=true;
-    const min=Math.max(1,Math.round(st.ms/60000));
-    $('result').textContent=`ジャンプ ${p.jumps}回　落ちた回数 ${st.falls}回　一番大きく落ちたのは ${st.bigFall}m　かかった時間 約${min}分`;
-    $('shareClear').href=shareUrl(`${NAME}の体験版、屋上まで登り切った！ジャンプ${p.jumps}回、落ちた回数${st.falls}回、約${min}分`);
+    const ms=st.ms, min=Math.max(1,Math.round(ms/60000)), prev=st.bestMs||0, isNew=!prev||ms<prev;
+    if(isNew) st.bestMs=ms;
+    $('cTime').textContent=fmt(ms);
+    $('cBest').innerHTML=isNew?(prev?`<b class="new">自己ベスト更新！</b>（前は ${fmt(prev)}）`:'<b class="new">はじめてのクリア！</b>'):`自己ベスト ${fmt(prev)}`;
+    $('result').textContent=`ジャンプ ${p.jumps}回　落ちた回数 ${st.falls}回　一番大きく落ちたのは ${st.bigFall}m`;
+    $('shareClear').href=shareUrl(`${NAME}の体験版、屋上まで${fmtJa(ms)}でクリア！${isNew&&prev?'（自己ベスト更新）':''}\nジャンプ${p.jumps}回・落ちた回数${st.falls}回`);
     $('clear').hidden=false;
-    track('game_clear',{jumps:p.jumps,falls:st.falls,minutes:min});
-    st={pid:0,x:90,best:st.best,jumps:0,falls:0,bigFall:0,ms:0,screen:1};   // 次は最初から
+    track('game_clear',{jumps:p.jumps,falls:st.falls,minutes:min,seconds:Math.round(ms/1000),best:isNew?1:0});
+    st={pid:0,x:90,best:st.best,jumps:0,falls:0,bigFall:0,ms:0,screen:1,bestMs:st.bestMs};   // 次は最初から
   }
   writeSave();
 }
@@ -514,7 +527,7 @@ function draw(){
 }
 
 // ----- くり返し -----
-let last=0, acc=0, shown=''; const DT=1/120;
+let last=0, acc=0, shown='', shownT=''; const DT=1/120;
 function frame(t){
   const d=Math.min(.05,(t-last)/1000||0); last=t;
   if(!sensor&&playing()){
@@ -530,6 +543,7 @@ function frame(t){
     squash=Math.max(0,squash-d*7);
     const s=meters(p.y)+'m|'+st.best+'m';
     if(s!==shown){ shown=s; $('hNow').textContent=meters(p.y)+'m'; $('hBest').textContent=st.best+'m'; }
+    const tt=fmt(st.ms); if(tt!==shownT){ shownT=tt; $('hTime').textContent=tt; }
   }
   // カメラ：立っているときはゆっくり、落ちているときは速く追いかける
   cam+=(camGoal()-cam)*Math.min(1,(p.on?5:p.vy>250?12:4)*d);
